@@ -1,0 +1,14 @@
+.in-session .lobby-footer{display:flex;min-height:38px;align-items:center;justify-content:space-between;gap:12px}
+@media(pointer:coarse){
+  .icon-button{width:46px;height:46px}
+  .in-session .icon-button{width:44px;height:44px}
+  .color-swatch,.custom-controls .color-swatch{width:44px;height:44px}
+  .dialog-close{width:44px;height:44px}
+  .copy-button{min-height:42px;padding:8px 0}
+  .copy-icon{min-width:44px;min-height:44px}
+  .mini-button{min-height:46px}
+  .upload-button,.library-actions .secondary-button{min-height:48px}
+  .pack-controls button{min-height:44px;padding:8px 10px;font-size:10px}
+  .setting-row select{min-height:44px}
+  .result-overlay .primary-button{min-height:54px}
+}

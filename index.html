@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101329">
+  <meta name="description" content="Yankı Partisi: dört kişiye kadar arkadaşın aynı sesi taklit ettiği çevrimiçi sahne oyunu.">
+  <title>Yankı Partisi — Sesini yakala!</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="menu.css">
+  <link rel="stylesheet" href="mobile-touch.css">
+  <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js" defer></script>
+  <script src="src/menu-fallback.js" defer></script>
+  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+  <script type="module" src="src/app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Yankı Partisi ana sayfa">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span>yankı<span class="brand-light">partisi</span></span>
+      </a>
+      <div class="topbar-right">
+        <span class="online-pill"><span class="pulse-dot"></span> çevrimiçi sahne</span>
+        <button class="icon-button fullscreen-button" id="toggleFullscreen" type="button" title="Tam ekran" aria-label="Tam ekranı aç">⛶</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="screen home-screen" id="homeScreen">
+        <div class="home-hero">
+          <div class="hero-copy">
+            <div class="eyebrow"><span>✦</span> SESİNİ YAKALA, SAHNE SENİN</div>
+            <h1>Yankı<br><em>Partisi</em></h1>
+            <p>Bir sesi dinle, taklidini yap. Arkadaşlarınla aynı sahnede kapış!</p>
+          </div>
+          <div class="hero-stage stage-frame" id="homeStage"><div class="stage-glow"></div><div class="three-mount" id="homeCanvas" aria-label="Yankı Partisi renkli 3D sahnesi"></div><div class="hero-spark hero-spark-one">✦</div><div class="hero-spark hero-spark-two">✧</div></div>
+        </div>
+        <div class="main-menu-card">
+          <label class="menu-name-label" for="playerName">OYUNCU ADIN</label>
+          <input class="menu-name-input" id="playerName" maxlength="18" autocomplete="nickname" placeholder="Adını yaz" value="">
+          <div class="main-menu-buttons">
+            <button class="menu-tile menu-play" type="button" data-screen="play"><span class="menu-tile-icon">▶</span><span><b>Oyna</b><small>Oda kur veya davet koduyla katıl</small></span><strong>→</strong></button>
+            <button class="menu-tile" type="button" data-screen="settings"><span class="menu-tile-icon">⚙</span><span><b>Ayarlar</b><small>Ses düzeyi ve oyun tercihleri</small></span><strong>→</strong></button>
+            <button class="menu-tile" type="button" data-screen="customize"><span class="menu-tile-icon">✦</span><span><b>Özelleştirme</b><small>Adını ve karakterini düzenle</small></span><strong>→</strong></button>
+          </div>
+          <div class="main-menu-note"><span class="pulse-dot"></span> 2–4 oyuncu · Ücretsiz oda kodu · Telefonda oynanır</div>
+        </div>
+      </section>
+
+      <section class="screen menu-subscreen hidden" id="playScreen">
+        <button class="back-button" type="button" data-screen="home">← Ana Menü</button>
+        <div class="subscreen-heading"><div class="eyebrow"><span>✦</span> ARKADAŞLARINI TOPLA</div><h1>Nasıl<br><em>oynayalım?</em></h1><p>Bir kişi oda kursun, diğerleri beş karakterli kodla katılsın.</p></div>
+        <div class="play-options">
+          <article class="play-option host-option"><span class="option-number">01</span><span class="option-symbol">✧</span><h2>Oda kur</h2><p>Kurucu ol. Tur sayısını ve herkesin duyacağı ses paketini seç.</p><button class="primary-button large-touch-button" id="createRoom" type="button"><span>Yeni oda kur</span><b>→</b></button></article>
+          <article class="play-option join-option"><span class="option-number">02</span><span class="option-symbol">⌁</span><h2>Odaya katıl</h2><p>Arkadaşının paylaştığı davet kodunu buraya yaz.</p><label for="roomCodeInput">DAVET KODU</label><div class="join-code-row"><input id="roomCodeInput" maxlength="5" autocomplete="off" spellcheck="false" placeholder="5 KARAKTER"><button class="secondary-button large-touch-button" id="joinRoom" type="button">Katıl <b>→</b></button></div></article>
+        </div>
+        <div class="inline-status menu-status" id="homeStatus" role="status" aria-live="polite"><span class="status-dot"></span><span>Odanı kur veya arkadaşının kodunu gir.</span></div>
+      </section>
+
+      <section class="screen menu-subscreen hidden" id="settingsScreen">
+        <button class="back-button" type="button" data-screen="home">← Ana Menü</button>
+        <div class="subscreen-heading"><div class="eyebrow"><span>✦</span> OYUN TERCİHLERİ</div><h1>Ayarlar</h1><p>Kendi cihazındaki ses seviyesini ve oyun tercihlerini düzenle.</p></div>
+        <div class="settings-menu-card">
+          <div class="settings-menu-row"><div><strong>Ses düzeyi</strong><small>Örnek seslerin ve tekrar dinlemenin düzeyi</small></div><b id="volumeValue">80%</b></div>
+          <input class="volume-slider" id="soundVolume" type="range" min="0" max="100" value="80" aria-label="Ses düzeyi">
+          <div class="settings-menu-row reduce-row"><div><strong>Daha az hareket</strong><small>Arayüz animasyonlarını azalt</small></div><input id="reduceMotion" class="toggle-control" type="checkbox" aria-label="Animasyonları azalt"></div>
+          <button class="menu-tile settings-sounds-button" id="soundLibraryOpen" type="button"><span class="menu-tile-icon">♫</span><span><b>Ses paketleri</b><small>Paket oluştur, adını değiştir, ses ekle</small></span><strong>→</strong></button>
+        </div>
+      </section>
+
+      <section class="screen menu-subscreen hidden" id="customizeScreen">
+        <button class="back-button" id="customBackButton" type="button" data-screen="home">← Ana Menü</button>
+        <div class="subscreen-heading"><div class="eyebrow"><span>✦</span> KENDİ KARAKTERİN</div><h1>Özelleştirme</h1><p>Oyuncu adını yaz. Seçtiğin görünüm odadaki herkese yansır.</p></div>
+        <div class="customize-card">
+          <div class="custom-preview"><div class="custom-preview-stage"><div class="three-mount" id="customCanvas" aria-label="Özelleştirilebilir Yankı karakteri"></div></div><span>SAHNEDEKİ KARAKTERİN</span></div>
+            <div class="custom-controls">
+            <label class="appearance-name-label" for="appearanceName">OYUNCU ADI</label><input class="appearance-name" id="appearanceName" maxlength="18" autocomplete="nickname" placeholder="Adını yaz">
+            <div class="appearance-label">Karakter rengi</div>
+            <div class="color-swatches" id="colorSwatches" role="group" aria-label="Karakter rengini seç">
+              <button type="button" class="color-swatch selected" data-look-color="mint" aria-label="Nane rengi" title="Nane"></button><button type="button" class="color-swatch" data-look-color="coral" aria-label="Mercan rengi" title="Mercan"></button><button type="button" class="color-swatch" data-look-color="violet" aria-label="Menekşe rengi" title="Menekşe"></button><button type="button" class="color-swatch" data-look-color="sun" aria-label="Güneş sarısı" title="Güneş"></button><button type="button" class="color-swatch" data-look-color="sky" aria-label="Gökyüzü mavisi" title="Gökyüzü"></button><button type="button" class="color-swatch" data-look-color="berry" aria-label="Böğürtlen rengi" title="Böğürtlen"></button>
+            </div>
+            <div class="setting-row appearance-accessory"><label for="accessorySelect">Aksesuar</label><select id="accessorySelect"><option value="antenna">Parlak anten</option><option value="headphones">Kulaklık</option><option value="glasses">Yıldız gözlük</option><option value="none">Aksesuarsız</option></select></div>
+            <div class="custom-save-note" id="customSaveNote">Görünümün bu cihazda kaydedilir ve çevrimiçi odana taşınır.</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="screen lobby-screen hidden" id="lobbyScreen">
+        <div class="lobby-heading"><div><div class="eyebrow"><span>✦</span> SAHNE ARKASI</div><h1>Birazdan<br><em>başlıyoruz.</em></h1></div><div class="room-ticket"><span>DAVET KODUN</span><strong id="roomCodeDisplay">-----</strong><button class="copy-button" id="copyRoomCode" type="button">Kodu kopyala <span>▣</span></button></div></div>
+        <div class="lobby-grid">
+          <div class="stage-frame lobby-stage" id="lobbyStage"><div class="stage-glow"></div><div class="stage-caption"><span class="caption-star">✦</span><span>YANKI SAHNESİ</span><span class="caption-star">✦</span></div><div class="three-mount" id="lobbyCanvas"></div><div class="stage-floor-label"><span>◉</span> MİKROFONLAR AÇIK MI?</div></div>
+          <div class="lobby-side">
+            <div class="players-card">
+              <div class="card-heading"><div><span class="section-kicker">KATILIMCILAR</span><h2>Oyuncu odası</h2></div><span class="player-count" id="playerCount">1 <i>/ 4</i></span></div>
+              <div class="player-slot"><div class="avatar avatar-host" id="hostAvatar">Y</div><div class="player-info"><strong id="hostName">Sen</strong><span>SAHNE KURUCUSU</span></div><span class="ready-tag ready" id="hostReady">HAZIR</span></div>
+              <div class="player-slot player-slot-empty" id="guestSlot1"><div class="avatar avatar-empty" id="guestAvatar1">+</div><div class="player-info"><strong id="guestName1">Oyuncu 2 bekleniyor</strong><span id="guestSub1">DAVET KODUNU PAYLAŞ</span></div><span class="ready-tag waiting" id="guestReady1">BEKLENİYOR</span></div>
+              <div class="player-slot player-slot-empty" id="guestSlot2"><div class="avatar avatar-empty" id="guestAvatar2">+</div><div class="player-info"><strong id="guestName2">Oyuncu 3 bekleniyor</strong><span id="guestSub2">ODA BOŞ</span></div><span class="ready-tag waiting" id="guestReady2">BEKLENİYOR</span></div>
+              <div class="player-slot player-slot-empty" id="guestSlot3"><div class="avatar avatar-empty" id="guestAvatar3">+</div><div class="player-info"><strong id="guestName3">Oyuncu 4 bekleniyor</strong><span id="guestSub3">ODA BOŞ</span></div><span class="ready-tag waiting" id="guestReady3">BEKLENİYOR</span></div>
+              <div class="mic-status" id="micStatus"><span class="mic-icon">◖</span><div><strong>Mikrofon durumu</strong><span id="micStatusText">Bağlantı kurunca mikrofonunu hazırlayabilirsin.</span></div><button id="prepareMic" class="mini-button" type="button">Mikrofonu hazırla</button></div>
+            </div>
+            <div class="settings-card" id="hostSettings">
+              <div class="card-heading"><div><span class="section-kicker">KURALLARI SEÇ</span><h2>Bu kapışmanın ayarı</h2></div><button class="text-button" type="button" data-screen="customize">Karakteri düzenle →</button></div>
+              <div class="setting-row"><label for="packSelect">Ses paketi</label><select id="packSelect"></select></div>
+              <div class="setting-row"><label for="roundSelect">Tur sayısı</label><select id="roundSelect"><option value="3">3 tur · hızlı ısınma</option><option value="5" selected>5 tur · tam kapışma</option><option value="8">8 tur · uzun gece</option><option value="10">10 tur · efsane maraton</option></select></div>
+              <button class="secondary-button room-sound-button" id="soundLibraryOpenAlt" type="button"><span>♫</span> Ses paketi oluştur veya düzenle</button>
+              <button class="primary-button start-button" id="startMatch" type="button" disabled><span>Oyuncular ve mikrofonlar hazır olunca başla</span><b>↗</b></button>
+              <p class="settings-footnote">2–4 oyuncu katılabilir. Özel sesler eşleşme öncesi aktarılır.</p>
+            </div>
+            <div class="settings-card hidden" id="guestWaiting"><div class="guest-wait-icon">⌁</div><span class="section-kicker">ODA KURUCUSU SEÇİYOR</span><h2>Bir ses paketi seçiliyor</h2><p>Ses paketi ve tur sayısı hazır olduğunda herkes aynı sahneye çıkacak.</p><div class="progress-track waiting-track"><i></i></div></div>
+            <div class="sync-progress hidden" id="syncProgress"><div class="progress-copy"><span id="syncLabel">Ses paketi aktarılıyor…</span><b id="syncPercent">0%</b></div><div class="progress-track"><i id="syncBar"></i></div></div>
+          </div>
+        </div>
+        <div class="lobby-footer"><button class="text-button" id="leaveRoom" type="button">← Ana Menü</button><span>BAĞLANTI <b id="connectionLabel">KURULUYOR</b></span><button class="text-button" type="button" data-screen="customize">Karakteri düzenle ✦</button></div>
+      </section>
+
+      <section class="screen game-screen hidden" id="gameScreen">
+        <div class="game-topline"><button class="text-button" id="backToLobby" type="button">← ODA</button><div class="round-chip">TUR <strong id="roundNumber">1</strong><span>/</span><span id="roundTotal">5</span></div><div class="sound-chip"><span class="sound-chip-icon">♫</span><span id="currentSoundName">Hazırlanıyor…</span></div><div class="live-chip"><span class="pulse-dot"></span> CANLI</div></div>
+        <div class="game-layout">
+          <div class="game-stage-wrap">
+            <div class="game-stage stage-frame" id="gameStage"><div class="stage-glow"></div><div class="stage-caption"><span class="caption-star">✦</span><span>YANKI SAHNESİ</span><span class="caption-star">✦</span></div><div class="three-mount" id="gameCanvas"></div><div class="stage-floor-label"><span>◉</span> <span id="stageHint">DİKKATLE DİNLE</span></div>
+              <div class="stage-player-tags" id="stagePlayerTags"></div>
+              <div class="countdown-overlay hidden" id="countdownOverlay"><span id="countdownText">3</span><small id="countdownCaption">HAZIR OL</small></div>
+              <div class="result-overlay hidden" id="resultOverlay"><div class="result-confetti">✦ ✧ ✦</div><span class="section-kicker" id="resultKicker">BU TURUN YANKISI</span><h2 id="resultTitle">Vay be!</h2><div class="result-scores" id="resultScores"></div><div class="result-wheel" id="resultWheel"><span>ŞANS ÇARKI</span><strong id="wheelOutcome">DÖNÜYOR…</strong></div><button class="primary-button" id="nextRound" type="button"><span>Sonraki tur</span><b>↗</b></button><p class="result-wait hidden" id="resultWait">Oda kurucusu sonraki turu başlatacak.</p></div>
+            </div>
+            <div class="game-controls"><button class="listen-button" id="playSample" type="button"><span class="listen-icon">▶</span><span><b>Sesi yeniden dinle</b><small>Aynı ses herkeste çalar</small></span><kbd>↻</kbd></button><div class="record-card"><div class="record-indicator" id="recordIndicator"><span></span></div><div class="record-copy"><b id="recordLabel">Birazdan kayıt</b><small id="recordHelp">Önce sesi dinle, sonra taklidini yap.</small></div><button class="record-button" id="recordNow" type="button" disabled><span>●</span> Kayda geç</button></div></div>
+          </div>
+          <aside class="score-panel"><div class="score-panel-head"><div><span class="section-kicker">BU AKŞAMIN SKORU</span><h2>Yankı tablosu</h2></div><span class="score-trophy">✦</span></div><div class="scoreboard" id="scoreboard"></div><div class="score-breakdown" id="scoreBreakdown"><span class="section-kicker">TAKLİT PUANLARI</span><div class="metric-row"><span>Ses yüksekliği</span><b>Yankı kalitesi</b></div><div class="metric-row"><span>Perde benzerliği</span><b>—</b></div><div class="metric-row"><span>Ritim benzerliği</span><b>—</b></div><div class="metric-row"><span>Zamanlama</span><b>—</b></div></div><div class="tip-card"><span>✹</span><p><b>Minik tüyo</b><br>Sesin yüksekliği tek başına puan getirmez. Ritmi ve iniş çıkışları yakalamaya çalış!</p></div><div class="score-footer"><span>ODAN</span><b id="smallRoomCode">-----</b><button class="copy-icon" id="copySmallCode" type="button" aria-label="Oda kodunu kopyala">▣</button></div></aside>
+        </div>
+      </section>
+    </main>
+    <footer class="site-footer"><span>© YANKI PARTİSİ</span><span>DÖRT KİŞİYE KADAR · TEK SAHNE · BİR SÜRÜ YANKI</span><a href="README.md">NASIL OYNANIR ↗</a></footer>
+  </div>
+
+  <dialog class="library-dialog" id="libraryDialog" aria-labelledby="libraryTitle">
+    <div class="dialog-head"><div><span class="section-kicker">KENDİ SES EVRENİN</span><h2 id="libraryTitle">Ses paketleri</h2></div><button class="dialog-close" id="closeLibrary" type="button" aria-label="Kapat">×</button></div>
+    <p class="dialog-intro">Hazır sesleri kullan, yenilerini ekle ya da mikrofonla kendi sesini kaydet. Paketlerin bu cihazda saklanır.</p>
+    <div class="library-list" id="libraryList"></div>
+    <div class="library-create"><label for="newPackName">Yeni pakete isim ver</label><div class="create-pack-row"><input id="newPackName" maxlength="32" placeholder="Örn. Ev yapımı sesler"><button class="secondary-button" id="createPack" type="button">Paket oluştur <b>＋</b></button></div></div>
+    <div class="library-actions"><label class="upload-button" for="soundUpload">Ses dosyası ekle <span>↥</span></label><input id="soundUpload" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.webm" multiple hidden><button class="secondary-button" id="recordSound" type="button"><span>●</span> 3 sn ses kaydet</button></div>
+    <div class="library-message" id="libraryMessage" role="status" aria-live="polite"></div>
+    <div class="library-note">Ses paketleri IndexedDB içinde yerel olarak saklanır. Oda kurucusunun özel paketi eşleşme öncesi diğer oyunculara aktarılır.</div>
+  </dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <audio id="sampleAudio" preload="auto"></audio>
+  <script nomodule>document.body.innerHTML='<p style="padding:2rem;color:white">Bu oyun için güncel bir tarayıcı gerekir. Chrome, Edge, Firefox veya Safari’nin son sürümünü deneyin.</p>';</script>
+</body>
+</html>

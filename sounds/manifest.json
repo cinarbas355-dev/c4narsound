@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "language": "tr",
+  "packs": [
+    {
+      "id": "builtin-yanki-karisik",
+      "name": "Yankı Karışık",
+      "kind": "builtin",
+      "sounds": [
+        { "id": "mi-bombo", "name": "Mi Bombo", "file": "mi-bombo.mp3", "mime": "audio/mpeg" },
+        { "id": "no-no-wait-wait", "name": "Hayır Dur Dur", "file": "no-no-wait-wait.mp3", "mime": "audio/mpeg" },
+        { "id": "oh-my-god", "name": "Aman Tanrım", "file": "oh-my-god-meme.mp3", "mime": "audio/mpeg" },
+        { "id": "ayyy-scream", "name": "Ayyy Çığlık", "file": "ayyy-ayyy-ayyy-scream.mp3", "mime": "audio/mpeg" },
+        { "id": "spider-bounce", "name": "Örümcek Dansı", "file": "spiderman-meme-song.mp3", "mime": "audio/mpeg" },
+        { "id": "bark-fart", "name": "Hav Hav Pırt", "file": "bark-fart_XRsy1HE.mp3", "mime": "audio/mpeg" },
+        { "id": "ny-sound", "name": "Ny Sesi", "file": "ny-video-online-audio-converter.mp3", "mime": "audio/mpeg" },
+        { "id": "fah", "name": "Fahhh", "file": "fahhhhh.mp3", "mime": "audio/mpeg" }
+      ]
+    }
+  ]
+}
