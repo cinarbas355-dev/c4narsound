@@ -54,7 +54,13 @@ export function customPack(name) {
 export function audioErrorMessage(error) {
   const name = error?.name || '';
   if (name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED') return 'Cihazın ses depolama alanı doldu. Yer açıp tekrar dene.';
-  if (name === 'NotAllowedError' || name === 'SecurityError') return 'Mikrofon izni verilmedi. Tarayıcı izinlerinden mikrofonu açıp yeniden dene.';
+  if (name === 'NotAllowedError' || name === 'SecurityError') {
+    if (globalThis.YankiAndroid) return 'Mikrofon izni verilmedi. Telefon Ayarları > Uygulamalar > Yankı Partisi > İzinler > Mikrofon bölümünden izin verip yeniden dene.';
+    const agent = globalThis.navigator?.userAgent || '';
+    if (/Android/i.test(agent)) return 'Mikrofon izni verilmedi. Chrome’da adres çubuğundaki site simgesine dokunup İzinler > Mikrofon > İzin ver seç; sonra sayfayı yenile.';
+    if (/iPhone|iPad|iPod/i.test(agent)) return 'Mikrofon izni verilmedi. iPhone Ayarları > Safari > Mikrofon bölümünden izin ver; sonra sayfayı yenile.';
+    return 'Mikrofon izni verilmedi. Tarayıcı site ayarlarından mikrofonu açıp yeniden dene.';
+  }
   if (name === 'NotFoundError' || name === 'DevicesNotFoundError') return 'Mikrofon bulunamadı. Bir mikrofon bağlayıp yeniden dene.';
   return error?.message || 'İşlem tamamlanamadı. Biraz sonra tekrar dene.';
 }

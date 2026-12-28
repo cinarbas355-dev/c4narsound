@@ -122,7 +122,20 @@
             <div class="game-stage stage-frame" id="gameStage"><div class="stage-glow"></div><div class="stage-caption"><span class="caption-star">✦</span><span>YANKI SAHNESİ</span><span class="caption-star">✦</span></div><div class="three-mount" id="gameCanvas"></div><div class="stage-floor-label"><span>◉</span> <span id="stageHint">DİKKATLE DİNLE</span></div>
               <div class="stage-player-tags" id="stagePlayerTags"></div>
               <div class="countdown-overlay hidden" id="countdownOverlay"><span id="countdownText">3</span><small id="countdownCaption">HAZIR OL</small></div>
-              <div class="result-overlay hidden" id="resultOverlay"><div class="result-confetti">✦ ✧ ✦</div><span class="section-kicker" id="resultKicker">BU TURUN YANKISI</span><h2 id="resultTitle">Vay be!</h2><div class="result-scores" id="resultScores"></div><div class="result-wheel" id="resultWheel"><span>ŞANS ÇARKI</span><strong id="wheelOutcome">DÖNÜYOR…</strong></div><button class="primary-button" id="nextRound" type="button"><span>Sonraki tur</span><b>↗</b></button><p class="result-wait hidden" id="resultWait">Oda kurucusu sonraki turu başlatacak.</p></div>
+              <div class="result-overlay hidden" id="resultOverlay">
+                <div class="result-reveal" id="resultReveal" aria-live="polite">
+                  <div class="reveal-progress-line"><span id="revealPosition">1 / 4</span><div class="reveal-progress" id="revealProgress"></div><span class="reveal-round-label">YANKI SIRASI</span></div>
+                  <article class="reveal-player-card">
+                    <div class="reveal-avatar" id="revealAvatar">Y</div>
+                    <div class="reveal-player-copy"><span class="reveal-eyebrow">ŞİMDİ SAHNEDE</span><h2 id="revealPlayerName">Oyuncu</h2><div class="reveal-sound-pill"><span>HEDEF SES</span><b id="revealSoundName">Hazırlanıyor…</b></div></div>
+                    <div class="reveal-scorebox"><strong id="revealScore">0</strong><small>PUAN</small></div>
+                  </article>
+                  <div class="reveal-audio-live" id="revealAudioLive"><span class="reveal-wave"><i></i><i></i><i></i><i></i><i></i></span><span id="revealAudioLabel">Taklit çalınıyor…</span></div>
+                  <div class="reveal-metrics"><div><span>PERDE</span><b id="revealPitch">—</b></div><div><span>RİTİM</span><b id="revealRhythm">—</b></div><div><span>ZAMAN</span><b id="revealTiming">—</b></div></div>
+                  <p class="reveal-next-note" id="revealNextNote">Sıradaki yankı birazdan…</p>
+                </div>
+                <div class="result-summary hidden" id="resultSummary"><div class="result-confetti">✦ ✧ ✦</div><span class="section-kicker" id="resultKicker">BU TURUN YANKISI</span><h2 id="resultTitle">Vay be!</h2><div class="result-scores" id="resultScores"></div><div class="result-wheel" id="resultWheel"><span>ŞANS ÇARKI</span><strong id="wheelOutcome">DÖNÜYOR…</strong></div><button class="primary-button" id="nextRound" type="button"><span>Sonraki tur</span><b>↗</b></button><p class="result-wait hidden" id="resultWait">Oda kurucusu sonraki turu başlatacak.</p></div>
+              </div>
             </div>
             <div class="game-controls"><button class="listen-button" id="playSample" type="button"><span class="listen-icon">▶</span><span><b>Sesi yeniden dinle</b><small>Aynı ses herkeste çalar</small></span><kbd>↻</kbd></button><div class="record-card"><div class="record-indicator" id="recordIndicator"><span></span></div><div class="record-copy"><b id="recordLabel">Birazdan kayıt</b><small id="recordHelp">Önce sesi dinle, sonra taklidini yap.</small></div><button class="record-button" id="recordNow" type="button" disabled><span>●</span> Kayda geç</button></div></div>
           </div>

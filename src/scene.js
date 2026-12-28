@@ -193,6 +193,14 @@ export function createStage(mount) {
   let wheelTarget = 0;
   let previous = 0;
   let width = 0, height = 0;
+  let focusedIndex = -1;
+  const applyCamera = () => {
+    const focusX = focusedIndex >= 0 ? characters[focusedIndex]?.position.x || 0 : 0;
+    const narrow = width < 450;
+    camera.position.set(focusX, narrow ? 3.55 : 3.25, focusedIndex >= 0 ? (narrow ? 8.2 : 7.4) : (narrow ? 10.8 : 9.5));
+    camera.lookAt(focusX, 1.65, -.05);
+    camera.updateProjectionMatrix();
+  };
   const resize = () => {
     const nextWidth = Math.max(1, mount.clientWidth);
     const nextHeight = Math.max(1, mount.clientHeight);
@@ -201,8 +209,7 @@ export function createStage(mount) {
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.fov = width < 450 ? 39 : 34;
-    camera.position.set(width < 450 ? 0 : 0, width < 450 ? 3.55 : 3.25, width < 450 ? 10.8 : 9.5);
-    camera.lookAt(0, 1.65, -.05); camera.updateProjectionMatrix();
+    applyCamera();
   };
   const resizeObserver = new ResizeObserver(resize); resizeObserver.observe(mount);
   const tick = time => {
@@ -236,6 +243,16 @@ export function createStage(mount) {
     render() { active = true; resize(); },
     pause() { active = false; },
     setMood(index, mood) { const c = characters[index]; if (c) c.userData.mood = mood; },
+    focusPlayer(index) {
+      focusedIndex = index >= 0 && index < characters.length ? index : -1;
+      characters.forEach((character, slot) => character.scale.setScalar(focusedIndex < 0 || slot === focusedIndex ? 1.12 : .83));
+      applyCamera();
+    },
+    clearFocus() {
+      focusedIndex = -1;
+      characters.forEach(character => character.scale.setScalar(1));
+      applyCamera();
+    },
     setAppearance(index, appearance = {}) {
       const c = characters[index]; if (!c) return;
       const colors = { mint:0x74e8c1, coral:0xff796e, violet:0xa994ff, sun:0xf4d264, sky:0x65c9e8, berry:0xe782bd };

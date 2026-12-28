@@ -3,7 +3,7 @@ import { scoreTake } from './scoring.js';
 
 const $ = id => document.getElementById(id);
 const ui = Object.fromEntries([
-  'homeScreen','playScreen','settingsScreen','customizeScreen','lobbyScreen','gameScreen','playerName','createRoom','roomCodeInput','joinRoom','homeStatus','roomCodeDisplay','copyRoomCode','playerCount','hostReady','guestReady','micStatusText','prepareMic','hostSettings','guestWaiting','packSelect','roundSelect','startMatch','syncProgress','syncLabel','syncPercent','syncBar','leaveRoom','connectionLabel','roundNumber','roundTotal','currentSoundName','stageHint','countdownOverlay','countdownText','countdownCaption','stagePlayerTags','scoreboard','recordIndicator','recordLabel','recordHelp','recordNow','playSample','resultOverlay','resultKicker','resultTitle','resultScores','resultWheel','wheelOutcome','nextRound','resultWait','scoreBreakdown','smallRoomCode','copySmallCode','libraryDialog','soundLibraryOpen','soundLibraryOpenAlt','closeLibrary','libraryList','newPackName','createPack','soundUpload','recordSound','libraryMessage','toast','sampleAudio','backToLobby','appearanceName','colorSwatches','accessorySelect','soundVolume','volumeValue','reduceMotion','toggleFullscreen','customBackButton'
+  'homeScreen','playScreen','settingsScreen','customizeScreen','lobbyScreen','gameScreen','playerName','createRoom','roomCodeInput','joinRoom','homeStatus','roomCodeDisplay','copyRoomCode','playerCount','hostReady','guestReady','micStatusText','prepareMic','hostSettings','guestWaiting','packSelect','roundSelect','startMatch','syncProgress','syncLabel','syncPercent','syncBar','leaveRoom','connectionLabel','roundNumber','roundTotal','currentSoundName','stageHint','countdownOverlay','countdownText','countdownCaption','stagePlayerTags','scoreboard','recordIndicator','recordLabel','recordHelp','recordNow','playSample','resultOverlay','resultReveal','revealProgress','revealPosition','revealAvatar','revealPlayerName','revealScore','revealSoundName','revealAudioLabel','revealPitch','revealRhythm','revealTiming','revealNextNote','resultSummary','resultKicker','resultTitle','resultScores','resultWheel','wheelOutcome','nextRound','resultWait','scoreBreakdown','smallRoomCode','copySmallCode','libraryDialog','soundLibraryOpen','soundLibraryOpenAlt','closeLibrary','libraryList','newPackName','createPack','soundUpload','recordSound','libraryMessage','toast','sampleAudio','backToLobby','appearanceName','colorSwatches','accessorySelect','soundVolume','volumeValue','reduceMotion','toggleFullscreen','customBackButton'
 ].map(id => [id,$(id)]));
 
 const state = {
@@ -13,7 +13,7 @@ const state = {
   clockOffset: 0, syncWaiters: new Map(), connectionBusy: false, reconnectTimer: 0,
   packRx: null, packWaiter: null, packWaiters: new Map(), game: null, matchOver: false, roundNo: 0,
   currentPack: null, currentSound: null, currentRecordAt: 0, recordTimer: 0, recordStopTimer: 0,
-  countdownTimer: 0, pendingTakes: {}, totals: [0,0,0,0], lastResult: null,
+  countdownTimer: 0, pendingTakes: {}, totals: [0,0,0,0], lastResult: null, revealToken: 0,
   audioContext: null, audioBuffers: new Map(), objectUrls: new Map(), stages: [], activeLibraryPack: '',
   matchEnding: false
 };
@@ -538,8 +538,20 @@ async function prepareMicrophone() {
     ui.micStatusText.textContent = msg; toast(msg, 'error'); return false;
   }
   ui.prepareMic.disabled = true;
-  ui.micStatusText.textContent = 'Tarayıcı mikrofon izni isteyecek…';
+  ui.micStatusText.textContent = window.YankiAndroid ? 'Android mikrofon izni isteyecek…' : 'Tarayıcı mikrofon izni isteyecek…';
   try {
+    if (window.YankiAndroid?.requestMicrophonePermission) {
+      const allowed = await new Promise(resolve => {
+        window.__yankiMicPermissionResult = granted => {
+          window.__yankiMicPermissionResult = null;
+          resolve(Boolean(granted));
+        };
+        window.YankiAndroid.requestMicrophonePermission();
+      });
+      if (!allowed) {
+        throw new Error('Mikrofon izni verilmedi. Telefon Ayarları > Uygulamalar > Yankı Partisi > İzinler > Mikrofon bölümünden izin verip yeniden dene.');
+      }
+    }
     state.micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation:false, noiseSuppression:false, autoGainControl:false }, video:false });
     state.micReady = true;
     if (state.role === 'host') {
@@ -1072,7 +1084,7 @@ async function maybeFinishRound() {
       const key = String(player.slot), take = state.pendingTakes[key];
       return { key, slot:player.slot, name:player.name, data:take.data, mime:take.mime, score:resultScores[key] };
     });
-    const packet = { round:state.roundNo, scores:resultScores, totals:[...state.totals], outcome, winner, matchWinner, final, takes, players:state.players.map(player => ({ ...player })) };
+    const packet = { round:state.roundNo, soundName:state.currentSound?.name || 'Bu turun sesi', scores:resultScores, totals:[...state.totals], outcome, winner, matchWinner, final, takes, players:state.players.map(player => ({ ...player })) };
     state.lastResult = packet;
     showRoundResult(packet);
     sendMessage({ t:'round-result', ...packet });
@@ -1122,10 +1134,10 @@ function showRoundResult(packet) {
     ui.nextRound.classList.remove('hidden');
     ui.nextRound.firstElementChild.textContent = state.role === 'host' ? 'Rövanş başlat' : 'Rövanş iste';
   } else if (state.role === 'host') ui.nextRound.firstElementChild.textContent = 'Sonraki tur';
+  const hasTakes = Array.isArray(packet.takes) && packet.takes.length > 0;
+  ui.resultReveal.classList.toggle('hidden', !hasTakes);
+  ui.resultSummary.classList.toggle('hidden', hasTakes);
   ui.resultOverlay.classList.remove('hidden');
-  state.stages.forEach(stage => {
-    for (const player of activePlayers()) stage?.setMood(player.slot, top === String(player.slot) ? 'happy' : top === 'tie' ? 'idle' : 'sad');
-  });
 }
 
 function receiveRoundResult(message) {
@@ -1141,35 +1153,77 @@ function renderScoreboard() {
 
 async function playBothTakes(takes, effect) {
   const context = getAudioContext();
-  if (!context || !takes.length) return;
+  const ordered = [...takes].sort((a,b) => Number(a.slot ?? a.key) - Number(b.slot ?? b.key));
+  if (!context || !ordered.length) { finishReveal(); return; }
+  const token = ++state.revealToken;
+  const current = () => token === state.revealToken;
   try {
     if (context.state === 'suspended') await context.resume();
-    const decoded = await Promise.all(takes.map(async take => ({ take, buffer:await decodeTake(take) })));
-    const startAt = context.currentTime + .14;
-    decoded.forEach(({ buffer }) => {
-      const source = context.createBufferSource();
-      source.buffer = buffer;
-      let node = source;
-      if (effect === 'chipmunk') source.playbackRate.value = 1.22;
-      if (effect === 'slow') source.playbackRate.value = .78;
-      if (effect === 'robot' || effect === 'radio') {
-        const filter = context.createBiquadFilter();
-        filter.type = effect === 'radio' ? 'bandpass' : 'lowpass';
-        filter.frequency.value = effect === 'radio' ? 1050 : 2200;
-        filter.Q.value = effect === 'radio' ? .75 : .6;
-        source.connect(filter); node = filter;
+    for (let index = 0; index < ordered.length; index++) {
+      if (!current()) return;
+      const take = ordered[index];
+      const slot = Number(take.slot ?? take.key);
+      const player = state.players[slot] || { name:take.name || `Oyuncu ${slot + 1}`, appearance:{ color:'mint' } };
+      const score = take.score || state.lastResult?.scores?.[String(slot)] || { total:0, pitch:0, rhythm:0, timing:0 };
+      const color = LOOKS[player.appearance?.color] || LOOKS.mint;
+      ui.revealPosition.textContent = `${index + 1} / ${ordered.length}`;
+      ui.revealProgress.innerHTML = ordered.map((_, step) => `<i class="${step < index ? 'done' : ''} ${step === index ? 'active' : ''}"></i>`).join('');
+      ui.revealAvatar.textContent = (player.name || 'Y')[0].toLocaleUpperCase('tr-TR');
+      ui.revealAvatar.style.setProperty('--reveal-color', color);
+      ui.revealPlayerName.textContent = player.name || take.name || `Oyuncu ${slot + 1}`;
+      ui.revealScore.textContent = String(score.total ?? 0);
+      ui.revealSoundName.textContent = state.lastResult?.soundName || state.currentSound?.name || 'Bu turun sesi';
+      ui.revealPitch.textContent = `${score.pitch ?? 0}`;
+      ui.revealRhythm.textContent = `${score.rhythm ?? 0}`;
+      ui.revealTiming.textContent = `${score.timing ?? 0}`;
+      ui.revealNextNote.textContent = index + 1 < ordered.length ? 'Taklidin ardından 2 saniye sonra sıradaki oyuncu' : 'Son yankı dinleniyor';
+      state.stages.forEach(stage => {
+        stage?.focusPlayer?.(slot);
+        activePlayers().forEach(active => stage?.setMood(active.slot, active.slot === slot ? 'talk' : 'idle'));
+      });
+      ui.revealAudioLabel.textContent = `${player.name || 'Oyuncu'} taklidini dinle`;
+      try {
+        const buffer = await decodeTake(take);
+        if (!current()) return;
+        const source = context.createBufferSource();
+        source.buffer = buffer;
+        let node = source;
+        if (effect === 'chipmunk') source.playbackRate.value = 1.22;
+        if (effect === 'slow') source.playbackRate.value = .78;
+        if (effect === 'robot' || effect === 'radio') {
+          const filter = context.createBiquadFilter();
+          filter.type = effect === 'radio' ? 'bandpass' : 'lowpass';
+          filter.frequency.value = effect === 'radio' ? 1050 : 2200;
+          filter.Q.value = effect === 'radio' ? .75 : .6;
+          source.connect(filter); node = filter;
+        }
+        node.connect(context.destination);
+        await new Promise(resolve => { source.onended = resolve; source.start(context.currentTime + .12); });
+      } catch (error) {
+        toast(`${player.name || 'Oyuncu'} kaydı açılamadı; sıradaki yankıya geçiyorum.`, 'error');
       }
-      node.connect(context.destination); source.start(startAt);
-    });
-    state.stages.forEach(stage => takes.forEach(take => stage?.setMood(Number(take.key), 'talk')));
-    setTimeout(() => {
-      const score = state.lastResult?.scores;
-      if (!score) return;
-      const topScore = Math.max(...Object.values(score).map(item => item.total));
-      const winners = Object.entries(score).filter(([,item]) => item.total === topScore).map(([key]) => key);
-      state.stages.forEach(stage => activePlayers().forEach(player => stage?.setMood(player.slot, winners.length > 1 ? 'idle' : winners[0] === String(player.slot) ? 'happy' : 'sad')));
-    }, 3500);
-  } catch { toast('Kayıtlar çözülemedi. Bu tarayıcı ses biçimini desteklemiyor olabilir.', 'error'); }
+      if (!current()) return;
+      state.stages.forEach(stage => stage?.setMood(slot, 'happy'));
+      ui.revealAudioLabel.textContent = index + 1 < ordered.length ? 'Sıradaki yankı 2 saniye sonra…' : 'Son yankının puanı sahnede';
+      await new Promise(resolve => setTimeout(resolve, 2000));
+    }
+    if (current()) finishReveal();
+  } catch (error) {
+    toast(`Kayıtlar oynatılamadı: ${audioErrorMessage(error)}`, 'error');
+    if (current()) finishReveal();
+  }
+}
+
+function finishReveal() {
+  ui.resultReveal.classList.add('hidden');
+  ui.resultSummary.classList.remove('hidden');
+  const score = state.lastResult?.scores;
+  const topScore = score ? Math.max(...Object.values(score).map(item => item.total)) : 0;
+  const winners = score ? Object.entries(score).filter(([,item]) => item.total === topScore).map(([key]) => key) : [];
+  state.stages.forEach(stage => {
+    stage?.clearFocus?.();
+    activePlayers().forEach(player => stage?.setMood(player.slot, winners.length !== 1 ? 'idle' : winners[0] === String(player.slot) ? 'happy' : 'sad'));
+  });
 }
 
 function finishGame() {
@@ -1237,7 +1291,7 @@ function wireUI() {
   ui.prepareMic.addEventListener('click', prepareMicrophone);
   ui.startMatch.addEventListener('click', startMatch);
   ui.leaveRoom.addEventListener('click', () => leaveRoom(true));
-  ui.backToLobby.addEventListener('click', () => setScreen('lobby'));
+  ui.backToLobby.addEventListener('click', () => { state.revealToken++; state.stages.forEach(stage => stage?.clearFocus?.()); setScreen('lobby'); });
   ui.nextRound.addEventListener('click', onNextRound);
   ui.playSample.addEventListener('click', () => playSample());
   ui.soundLibraryOpen.addEventListener('click', openLibrary); ui.soundLibraryOpenAlt.addEventListener('click', openLibrary);
