@@ -47,66 +47,16 @@ function normalizeBins(values, onset, offset, count) {
   return out;
 }
 
-function pitchTrack(samples, sampleRate, active) {
-  const window = 2048;
-  const hop = 1024;
-  const minLag = Math.floor(sampleRate / 520);
-  const maxLag = Math.min(Math.floor(sampleRate / 70), window - 4);
-  const track = [];
-  let voiced = 0;
-  let clear = 0;
-  for (let start = 0; start + window < samples.length; start += hop) {
-    const center = (start + window / 2) / sampleRate;
-    if (center < active.onset || center > active.onset + active.activeDuration) continue;
-    let energy = 0;
-    for (let i = 0; i < window; i++) energy += samples[start + i] * samples[start + i];
-    const rms = Math.sqrt(energy / window);
-    if (rms < Math.max(.008, active.peak * .06)) continue;
-    let bestLag = 0;
-    let best = 0;
-    for (let lag = minLag; lag <= maxLag; lag++) {
-      let corr = 0;
-      let left = 0;
-      let right = 0;
-      for (let i = 0; i < window - lag; i += 2) {
-        const a = samples[start + i];
-        const b = samples[start + i + lag];
-        corr += a * b; left += a * a; right += b * b;
-      }
-      corr /= Math.sqrt(Math.max(1e-10, left * right));
-      if (corr > best) { best = corr; bestLag = lag; }
-    }
-    if (bestLag && best > .26) {
-      track.push({ time: center, hz: sampleRate / bestLag, clarity: best });
-      voiced++;
-      if (best > .48) clear++;
-    }
-  }
-  const semitones = track.map(point => 12 * Math.log2(point.hz / 220));
-  const mean = semitones.reduce((sum, value) => sum + value, 0) / Math.max(1, semitones.length);
-  const spread = Math.sqrt(semitones.reduce((sum, value) => sum + (value - mean) ** 2, 0) / Math.max(1, semitones.length));
-  return { track, voiced, clearRatio: clear / Math.max(1, voiced), spread };
-}
-
-function contourScore(reference, attempt) {
-  if (reference.track.length < 3 || attempt.track.length < 3) return 12;
-  const count = 18;
-  let error = 0;
-  let used = 0;
-  for (let i = 0; i < count; i++) {
-    const at = i / (count - 1);
-    const r = reference.track[Math.min(reference.track.length - 1, Math.round(at * (reference.track.length - 1)))];
-    const a = attempt.track[Math.min(attempt.track.length - 1, Math.round(at * (attempt.track.length - 1)))];
-    const delta = Math.abs(12 * Math.log2(a.hz / r.hz));
-    error += Math.min(18, delta); used++;
-  }
-  return Math.round(Math.max(0, 100 - error / Math.max(1, used) * 12));
-}
-
 function rhythmScore(reference, attempt) {
   let error = 0;
   for (let i = 0; i < reference.bins.length; i++) error += Math.abs(reference.bins[i] - attempt.bins[i]);
   return Math.round(Math.max(0, 100 - error / reference.bins.length * 85));
+}
+
+function rhythmVariation(bins) {
+  const mean = bins.reduce((sum, value) => sum + value, 0) / Math.max(1, bins.length);
+  const variance = bins.reduce((sum, value) => sum + (value - mean) ** 2, 0) / Math.max(1, bins.length);
+  return Math.sqrt(variance) / Math.max(.08, mean);
 }
 
 function timingScore(reference, attempt) {
@@ -121,16 +71,18 @@ export async function scoreTake(referenceBuffer, takeBuffer) {
   const takeSamples = monoSamples(takeBuffer);
   const reference = envelope(refSamples, referenceBuffer.sampleRate);
   const attempt = envelope(takeSamples, takeBuffer.sampleRate);
-  const refPitch = pitchTrack(refSamples, referenceBuffer.sampleRate, reference);
-  const takePitch = pitchTrack(takeSamples, takeBuffer.sampleRate, attempt);
-  const pitch = contourScore(refPitch, takePitch);
   const rhythm = rhythmScore(reference, attempt);
   const timing = timingScore(reference, attempt);
-  const hasVoice = takePitch.voiced >= 3 && takePitch.clearRatio >= .22;
-  const voiceVariety = Math.min(1, takePitch.spread / 2.3);
-  const energyPenalty = attempt.peak < .025 ? .35 : 1;
-  const shoutPenalty = !hasVoice ? .3 : (.58 + .42 * voiceVariety);
-  const raw = pitch * .42 + rhythm * .34 + timing * .24;
-  const score = Math.max(0, Math.min(100, Math.round(raw * energyPenalty * shoutPenalty)));
-  return { total: score, pitch: Math.round(pitch * shoutPenalty), rhythm: Math.round(rhythm * energyPenalty * shoutPenalty), timing: Math.round(timing * energyPenalty * shoutPenalty), voiceQuality: hasVoice ? Math.round(50 + voiceVariety * 50) : 0 };
+  const refVariation = rhythmVariation(reference.bins);
+  const takeVariation = rhythmVariation(attempt.bins);
+  const shapeMatch = refVariation < .12 ? 1 : Math.max(.18, Math.min(1, .18 + takeVariation / Math.max(.15, refVariation) * .82));
+  const energyPenalty = attempt.activeDuration < .08 || attempt.peak < .004 ? 0 : attempt.peak < .03 ? .7 : 1;
+  const rhythmFinal = Math.round(rhythm * shapeMatch * energyPenalty);
+  const timingFinal = Math.round(timing * energyPenalty);
+  const total = Math.max(0, Math.min(100, Math.round(rhythmFinal * .8 + timingFinal * .2)));
+  return {
+    total,
+    rhythm: rhythmFinal,
+    timing: timingFinal
+  };
 }

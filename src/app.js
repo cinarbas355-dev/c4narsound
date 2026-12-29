@@ -3,7 +3,7 @@ import { scoreTake } from './scoring.js';
 
 const $ = id => document.getElementById(id);
 const ui = Object.fromEntries([
-  'homeScreen','playScreen','settingsScreen','customizeScreen','lobbyScreen','gameScreen','playerName','createRoom','roomCodeInput','joinRoom','homeStatus','roomCodeDisplay','copyRoomCode','playerCount','hostReady','guestReady','micStatusText','prepareMic','hostSettings','guestWaiting','packSelect','roundSelect','startMatch','syncProgress','syncLabel','syncPercent','syncBar','leaveRoom','connectionLabel','roundNumber','roundTotal','currentSoundName','stageHint','countdownOverlay','countdownText','countdownCaption','stagePlayerTags','scoreboard','recordIndicator','recordLabel','recordHelp','recordNow','playSample','resultOverlay','resultReveal','revealProgress','revealPosition','revealAvatar','revealPlayerName','revealScore','revealSoundName','revealAudioLabel','revealPitch','revealRhythm','revealTiming','revealNextNote','resultSummary','resultKicker','resultTitle','resultScores','resultWheel','wheelOutcome','nextRound','resultWait','scoreBreakdown','smallRoomCode','copySmallCode','libraryDialog','soundLibraryOpen','soundLibraryOpenAlt','closeLibrary','libraryList','newPackName','createPack','soundUpload','recordSound','libraryMessage','toast','sampleAudio','backToLobby','appearanceName','colorSwatches','accessorySelect','soundVolume','volumeValue','reduceMotion','toggleFullscreen','customBackButton'
+  'homeScreen','playScreen','settingsScreen','customizeScreen','lobbyScreen','gameScreen','playerName','createRoom','roomCodeInput','joinRoom','homeStatus','roomCodeDisplay','copyRoomCode','playerCount','hostReady','guestReady','micStatusText','prepareMic','hostSettings','guestWaiting','packSelect','roundSelect','roundDown','roundUp','startMatch','syncProgress','syncLabel','syncPercent','syncBar','leaveRoom','connectionLabel','roundNumber','roundTotal','currentSoundName','stageHint','countdownOverlay','countdownText','countdownCaption','stagePlayerTags','scoreboard','recordIndicator','recordLabel','recordHelp','recordNow','playSample','resultOverlay','resultReveal','revealProgress','revealPosition','revealAvatar','revealPlayerName','revealScore','revealSoundName','revealAudioLabel','replayTake','revealRhythm','revealTiming','revealNextNote','resultSummary','resultKicker','resultTitle','resultScores','resultWheel','wheelOutcome','nextRound','resultWait','scoreBreakdown','smallRoomCode','copySmallCode','libraryDialog','soundLibraryOpen','soundLibraryOpenAlt','closeLibrary','libraryList','newPackName','createPack','soundUpload','recordSound','libraryMessage','toast','sampleAudio','backToLobby','appearanceName','colorSwatches','accessorySelect','soundVolume','volumeValue','reduceMotion','toggleFullscreen','customBackButton'
 ].map(id => [id,$(id)]));
 
 const state = {
@@ -13,9 +13,9 @@ const state = {
   clockOffset: 0, syncWaiters: new Map(), connectionBusy: false, reconnectTimer: 0,
   packRx: null, packWaiter: null, packWaiters: new Map(), game: null, matchOver: false, roundNo: 0,
   currentPack: null, currentSound: null, currentRecordAt: 0, recordTimer: 0, recordStopTimer: 0,
-  countdownTimer: 0, pendingTakes: {}, totals: [0,0,0,0], lastResult: null, revealToken: 0,
+  countdownTimer: 0, pendingTakes: {}, totals: [0,0,0,0], lastResult: null, revealToken: 0, revealTake: null, revealEffect: '', revealManualPromise: null,
   audioContext: null, audioBuffers: new Map(), objectUrls: new Map(), stages: [], activeLibraryPack: '',
-  matchEnding: false
+  matchEnding: false, packWriteBusy: false
 };
 
 const WHEEL_OUTCOMES = [
@@ -530,6 +530,7 @@ function startClockSync() {
 }
 
 async function prepareMicrophone() {
+  primeAudioPlayback();
   if (state.micReady && state.micStream?.getAudioTracks().some(track => track.readyState === 'live')) {
     toast('Mikrofonun zaten hazır.'); return true;
   }
@@ -552,7 +553,7 @@ async function prepareMicrophone() {
         throw new Error('Mikrofon izni verilmedi. Telefon Ayarları > Uygulamalar > Yankı Partisi > İzinler > Mikrofon bölümünden izin verip yeniden dene.');
       }
     }
-    state.micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation:false, noiseSuppression:false, autoGainControl:false }, video:false });
+    state.micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation:true, noiseSuppression:false, autoGainControl:true }, video:false });
     state.micReady = true;
     if (state.role === 'host') {
       state.hostReady = true;
@@ -584,12 +585,18 @@ async function loadManifest() {
     state.builtinPacks = [{ id:'builtin-yanki-karisik', name:'Yankı Karışık', kind:'builtin', sounds:[] }];
     toast('Hazır ses listesi açılamadı. Ses dosyalarını /sounds klasöründe kontrol et.', 'error');
   }
-  await refreshPacks();
+  await refreshPacks({ silent:true });
 }
 
-async function refreshPacks() {
+async function refreshPacks({ silent = false } = {}) {
   try { state.packs = [...state.builtinPacks, ...(await getPacks())]; }
-  catch (error) { state.packs = [...state.builtinPacks]; toast(audioErrorMessage(error), 'error'); }
+  catch (error) {
+    state.packs = [...state.builtinPacks];
+    populatePackSelect(); renderLibrary();
+    if (!silent) throw error;
+    toast(audioErrorMessage(error), 'error');
+    return;
+  }
   populatePackSelect(); renderLibrary();
 }
 
@@ -613,13 +620,16 @@ function renderLibrary() {
   ui.libraryList.innerHTML = state.packs.map(pack => {
     const custom = pack.kind === 'custom';
     const sounds = pack.sounds || [];
-    return `<article class="library-pack"><div class="library-pack-top"><span class="pack-symbol">♫</span><div class="pack-text"><strong>${escapeHTML(pack.name)}</strong><small>${custom ? 'KİŞİSEL PAKET' : 'HAZIR PAKET'} · ${sounds.length} ses</small></div><div class="pack-controls">${custom ? `<button type="button" data-action="select-pack" data-id="${escapeHTML(pack.id)}">Seç</button><button type="button" data-action="rename-pack" data-id="${escapeHTML(pack.id)}">Adını değiştir</button><button class="delete-pack" type="button" data-action="delete-pack" data-id="${escapeHTML(pack.id)}">Sil</button>` : '<button type="button" data-action="select-pack" data-id="builtin-yanki-karisik">Paketi seç</button>'}</div></div><div class="pack-sounds">${sounds.map(sound => `<span class="sound-chip-mini">${escapeHTML(sound.name)}${custom ? ` <button type="button" aria-label="${escapeHTML(sound.name)} sesini sil" data-action="delete-sound" data-pack="${escapeHTML(pack.id)}" data-id="${escapeHTML(sound.id)}">×</button>` : ''}</span>`).join('') || '<span class="sound-chip-mini">Henüz ses eklenmedi</span>'}</div></article>`;
+    return `<article class="library-pack"><div class="library-pack-top"><span class="pack-symbol">♫</span><div class="pack-text"><strong>${escapeHTML(pack.name)}</strong><small>${custom ? 'KİŞİSEL PAKET' : 'HAZIR PAKET'} · ${sounds.length} ses</small></div><div class="pack-controls">${custom ? `<button type="button" data-action="select-pack" data-id="${escapeHTML(pack.id)}">Seç</button><button type="button" data-action="rename-pack" data-id="${escapeHTML(pack.id)}">Adını değiştir</button><button class="delete-pack" type="button" data-action="delete-pack" data-id="${escapeHTML(pack.id)}">Sil</button>` : `<button type="button" data-action="select-pack" data-id="${escapeHTML(pack.id)}">Paketi seç</button>`}</div></div><div class="pack-sounds">${sounds.map(sound => `<span class="sound-chip-mini">${escapeHTML(sound.name)}${custom ? ` <button type="button" aria-label="${escapeHTML(sound.name)} sesini sil" data-action="delete-sound" data-pack="${escapeHTML(pack.id)}" data-id="${escapeHTML(sound.id)}">×</button>` : ''}</span>`).join('') || '<span class="sound-chip-mini">Henüz ses eklenmedi</span>'}</div></article>`;
   }).join('');
 }
 
 async function createPackFromInput() {
   const name = ui.newPackName.value.trim();
   if (!name) { libraryMessage('Önce pakete bir isim ver.', true); return; }
+  if (name.length > 32) { libraryMessage('Paket adı en fazla 32 karakter olabilir.', true); return; }
+  if (state.packWriteBusy) { libraryMessage('Diğer ses işlemi bitince tekrar dene.', true); return; }
+  state.packWriteBusy = true; ui.createPack.disabled = true;
   try {
     const pack = customPack(name);
     await savePack(pack);
@@ -627,9 +637,11 @@ async function createPackFromInput() {
     await refreshPacks(); ui.packSelect.value = pack.id; renderLibrary();
     libraryMessage(`“${pack.name}” paketi oluşturuldu. Şimdi içine ses ekleyebilirsin.`);
   } catch (error) { libraryMessage(audioErrorMessage(error), true); }
+  finally { state.packWriteBusy = false; ui.createPack.disabled = false; }
 }
 
 async function handleLibraryAction(event) {
+  if (state.packWriteBusy) { libraryMessage('Diğer ses işlemi bitince tekrar dene.', true); return; }
   const button = event.target.closest('[data-action]');
   if (!button) return;
   const action = button.dataset.action;
@@ -645,7 +657,8 @@ async function handleLibraryAction(event) {
   if (action === 'rename-pack' && pack) {
     const name = prompt('Pakete yeni bir ad ver:', pack.name);
     if (!name?.trim()) return;
-    try { pack.name = name.trim().slice(0, 32); await savePack(pack); await refreshPacks(); renderLibrary(); libraryMessage('Paketin adı değiştirildi.'); }
+    const updated = { ...pack, name:name.trim().slice(0, 32), updatedAt:Date.now() };
+    try { await savePack(updated); await refreshPacks(); libraryMessage('Paketin adı değiştirildi.'); }
     catch (error) { libraryMessage(audioErrorMessage(error), true); }
     return;
   }
@@ -658,35 +671,54 @@ async function handleLibraryAction(event) {
   if (action === 'delete-sound') {
     const owner = state.packs.find(item => item.id === button.dataset.pack);
     if (!owner) return;
-    owner.sounds = owner.sounds.filter(sound => sound.id !== button.dataset.id);
-    try { await savePack(owner); await refreshPacks(); renderLibrary(); libraryMessage('Ses paketten çıkarıldı.'); }
+    const updated = { ...owner, sounds:owner.sounds.filter(sound => sound.id !== button.dataset.id), updatedAt:Date.now() };
+    try { await savePack(updated); await refreshPacks(); libraryMessage('Ses paketten çıkarıldı.'); }
     catch (error) { libraryMessage(audioErrorMessage(error), true); }
   }
 }
 
 async function addFiles(files) {
-  const incoming = [...files];
+  const incoming = Array.from(files || []);
   if (!incoming.length) return;
-  let pack = state.packs.find(item => item.id === state.activeLibraryPack && item.kind === 'custom');
-  if (!pack) pack = state.packs.find(item => item.id === ui.packSelect.value && item.kind === 'custom');
-  if (!pack) pack = state.packs.filter(item => item.kind === 'custom').sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+  if (state.packWriteBusy) { ui.soundUpload.value = ''; libraryMessage('Diğer ses işlemi bitince tekrar dene.', true); return; }
+  state.packWriteBusy = true; ui.soundUpload.disabled = true;
+  const selected = choosePack(ui.packSelect.value);
+  const chosenPack = selected?.kind === 'custom'
+    ? selected
+    : selected ? null : state.packs.find(item => item.id === state.activeLibraryPack && item.kind === 'custom');
+  const base = chosenPack || customPack('Kendi Seslerim');
+  const audioExtensions = new Set(['mp3','wav','ogg','m4a','aac','flac','webm','opus','aiff','caf']);
   try {
-    if (!pack) {
-      pack = customPack('Kendi Seslerim');
-      await savePack(pack);
-      state.packs.push(pack);
-    }
-    state.activeLibraryPack = pack.id;
-    ui.packSelect.value = pack.id;
-    libraryMessage(`${incoming.length} ses “${pack.name}” paketine ekleniyor…`);
-    for (const file of incoming) {
+    const additions = [];
+    for (let index = 0; index < incoming.length; index++) {
+      const file = incoming[index];
+      const extension = String(file.name || '').split('.').pop().toLowerCase();
+      if (!(file.type || '').startsWith('audio/') && !audioExtensions.has(extension)) throw new Error(`“${file.name || 'Dosya'}” bir ses dosyası değil.`);
+      if (!file.size) throw new Error(`“${file.name || 'Ses'}” dosyası boş.`);
+      libraryMessage(`${index + 1}/${incoming.length} ses okunuyor: ${file.name}`);
       const bytes = await file.arrayBuffer();
-      pack.sounds.push({ id:makeId('snd'), name:file.name.replace(/\.[^.]+$/, '').slice(0, 48) || 'Yeni ses', mime:file.type || 'audio/mpeg', bytes, size:bytes.byteLength });
+      if (!bytes.byteLength) throw new Error(`“${file.name}” dosyası okunamadı.`);
+      const cleanName = String(file.name || '').replace(/\.[^.]+$/, '').trim().slice(0, 48) || `Yeni ses ${index + 1}`;
+      additions.push({ id:makeId('snd'), name:cleanName, mime:file.type || `audio/${extension === 'mp3' ? 'mpeg' : extension}`, bytes, size:bytes.byteLength });
     }
-    pack.updatedAt = Date.now(); await savePack(pack); await refreshPacks(); ui.packSelect.value = pack.id; renderLibrary();
-    libraryMessage(`${incoming.length} ses “${pack.name}” paketine eklendi.`);
-  } catch (error) { libraryMessage(audioErrorMessage(error), true); }
-  ui.soundUpload.value = '';
+    const latest = state.packs.find(item => item.id === base.id);
+    if (chosenPack && !latest) throw new Error('Seçtiğin ses paketi artık yok. Paketi yeniden seçip dene.');
+    const latestBase = latest || base;
+    const updated = { ...latestBase, sounds:[...(latestBase.sounds || []), ...additions], updatedAt:Date.now() };
+    libraryMessage(`Sesler “${base.name}” paketine kaydediliyor…`);
+    await savePack(updated);
+    state.activeLibraryPack = updated.id;
+    await refreshPacks();
+    ui.packSelect.value = updated.id;
+    renderLibrary();
+    libraryMessage(`${additions.length} ses “${updated.name}” paketine eklendi ve cihazda saklandı.`);
+  } catch (error) {
+    libraryMessage(audioErrorMessage(error), true);
+  } finally {
+    ui.soundUpload.value = '';
+    ui.soundUpload.disabled = false;
+    state.packWriteBusy = false;
+  }
 }
 
 async function getMicrophoneForLibrary() {
@@ -697,9 +729,10 @@ async function getMicrophoneForLibrary() {
 }
 
 async function recordLibrarySound() {
+  if (state.packWriteBusy) { libraryMessage('Diğer ses işlemi bitince tekrar dene.', true); return; }
   const pack = state.packs.find(item => item.id === state.activeLibraryPack && item.kind === 'custom');
   if (!pack) { libraryMessage('Kayıt için önce kişisel bir paket oluşturup “Seç” düğmesine bas.', true); return; }
-  ui.recordSound.disabled = true;
+  state.packWriteBusy = true; ui.recordSound.disabled = true;
   try {
     const stream = await getMicrophoneForLibrary();
     const mime = chooseRecorderMime();
@@ -709,19 +742,20 @@ async function recordLibrarySound() {
     recorder.onstop = async () => {
       try {
         const blob = new Blob(chunks, { type:recorder.mimeType || 'audio/webm' });
+        if (!blob.size) throw new Error('Kayıt boş geldi. Mikrofonunu kontrol edip yeniden dene.');
         const bytes = await blob.arrayBuffer();
-        pack.sounds.push({ id:makeId('snd'), name:`Kendi sesim ${pack.sounds.length + 1}`, mime:blob.type || 'audio/webm', bytes, size:bytes.byteLength });
-        pack.updatedAt = Date.now(); await savePack(pack); await refreshPacks(); renderLibrary();
+        const updated = { ...pack, sounds:[...(pack.sounds || []), { id:makeId('snd'), name:`Kendi sesim ${(pack.sounds || []).length + 1}`, mime:blob.type || 'audio/webm', bytes, size:bytes.byteLength }], updatedAt:Date.now() };
+        await savePack(updated); await refreshPacks(); renderLibrary();
         libraryMessage('Kaydın pakete eklendi.');
       } catch (error) { libraryMessage(audioErrorMessage(error), true); }
-      finally { ui.recordSound.disabled = false; }
+      finally { state.packWriteBusy = false; ui.recordSound.disabled = false; }
     };
-    recorder.onerror = event => { ui.recordSound.disabled = false; libraryMessage(audioErrorMessage(event.error), true); };
+    recorder.onerror = event => { state.packWriteBusy = false; ui.recordSound.disabled = false; libraryMessage(audioErrorMessage(event.error), true); };
     recorder.start();
     libraryMessage('Kaydediliyor… sesi söyle veya taklit et.');
     setTimeout(() => { if (recorder.state === 'recording') recorder.stop(); }, 3000);
   } catch (error) {
-    libraryMessage(audioErrorMessage(error), true); ui.recordSound.disabled = false;
+    state.packWriteBusy = false; libraryMessage(audioErrorMessage(error), true); ui.recordSound.disabled = false;
   }
 }
 
@@ -740,11 +774,18 @@ function audioUrl(sound) {
 }
 
 function getAudioContext() {
-  if (!state.audioContext) {
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (AudioContextClass) state.audioContext = new AudioContextClass();
-  }
+  try {
+    if (!state.audioContext) {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (AudioContextClass) state.audioContext = new AudioContextClass();
+    }
+  } catch { return null; }
   return state.audioContext;
+}
+
+function primeAudioPlayback() {
+  const context = getAudioContext();
+  if (context?.state === 'suspended') context.resume().catch(() => {});
 }
 
 async function decodeSound(sound) {
@@ -790,28 +831,44 @@ async function transferCustomPack(pack) {
   const transferId = makeId('send');
   const chunkSize = 24 * 1024;
   ui.syncProgress.classList.remove('hidden'); setSyncProgress(0, `“${pack.name}” paketi aktarılıyor…`);
+  const ackKeys = [];
   const ackPromises = recipients.map(([peerId]) => new Promise((resolve, reject) => {
     const key = `${peerId}:${transferId}`;
     const timer = setTimeout(() => { state.packWaiters.delete(key); reject(new Error('Ses paketi aktarımı zaman aşımına uğradı.')); }, 90000);
-    state.packWaiters.set(key, { resolve:() => { clearTimeout(timer); resolve(); }, reject:error => { clearTimeout(timer); reject(error); } });
-    sendMessage({ t:'pack-begin', id:transferId, pack:{ id:pack.id, name:pack.name, kind:'custom' }, defs, total }, peerId);
+    ackKeys.push(key);
+    state.packWaiters.set(key, {
+      resolve:() => { clearTimeout(timer); resolve(); },
+      reject:error => { clearTimeout(timer); reject(error); },
+      cancel:error => { clearTimeout(timer); reject(error); }
+    });
   }));
-  let sent = 0;
-  for (const sound of pack.sounds) {
-    const bytes = sound.bytes instanceof ArrayBuffer ? new Uint8Array(sound.bytes) : new Uint8Array(sound.bytes.buffer, sound.bytes.byteOffset, sound.bytes.byteLength);
-    const chunks = Math.ceil(bytes.length / chunkSize);
-    for (let index = 0; index < chunks; index++) {
-      const part = bytes.slice(index * chunkSize, Math.min(bytes.length, (index + 1) * chunkSize));
-      for (const [peerId] of recipients) if (!sendMessage({ t:'pack-chunk', id:transferId, soundId:sound.id, index, chunks, data:part }, peerId)) throw new Error('Paket aktarımı sırasında bağlantı koptu.');
-      sent += part.byteLength * recipients.length;
-      setSyncProgress(total * recipients.length ? sent / (total * recipients.length) * 100 : 100, `“${pack.name}” paketi aktarılıyor…`);
-      await new Promise(requestAnimationFrame);
+  try {
+    for (const [peerId] of recipients) {
+      if (!sendMessage({ t:'pack-begin', id:transferId, pack:{ id:pack.id, name:pack.name, kind:'custom' }, defs, total }, peerId)) throw new Error('Ses paketi aktarımı başlatılamadı. Oyuncunun bağlantısını kontrol et.');
     }
-  }
-  await Promise.all(ackPromises);
-  setSyncProgress(100, 'Ses paketi oyunculara ulaştı.');
-  await new Promise(resolve => setTimeout(resolve, 350));
-  ui.syncProgress.classList.add('hidden');
+    let sent = 0;
+    for (const sound of pack.sounds) {
+      const bytes = sound.bytes instanceof ArrayBuffer ? new Uint8Array(sound.bytes) : new Uint8Array(sound.bytes.buffer, sound.bytes.byteOffset, sound.bytes.byteLength);
+      const chunks = Math.ceil(bytes.length / chunkSize);
+      for (let index = 0; index < chunks; index++) {
+        const part = bytes.slice(index * chunkSize, Math.min(bytes.length, (index + 1) * chunkSize));
+        for (const [peerId] of recipients) if (!sendMessage({ t:'pack-chunk', id:transferId, soundId:sound.id, index, chunks, data:part }, peerId)) throw new Error('Paket aktarımı sırasında bağlantı koptu.');
+        sent += part.byteLength * recipients.length;
+        setSyncProgress(total * recipients.length ? sent / (total * recipients.length) * 100 : 100, `“${pack.name}” paketi aktarılıyor…`);
+        if (index % 4 === 3) await new Promise(resolve => setTimeout(resolve, 0));
+      }
+    }
+    await Promise.all(ackPromises);
+    setSyncProgress(100, 'Ses paketi oyunculara ulaştı.');
+    await new Promise(resolve => setTimeout(resolve, 350));
+  } catch (error) {
+    for (const key of ackKeys) {
+      const waiter = state.packWaiters.get(key);
+      if (waiter) { state.packWaiters.delete(key); waiter.cancel(error); }
+    }
+    await Promise.allSettled(ackPromises);
+    throw error;
+  } finally { ui.syncProgress.classList.add('hidden'); }
 }
 
 async function syncReconnectToGame() {
@@ -830,31 +887,50 @@ function setSyncProgress(percent, label) {
 }
 
 function beginPackReceive(message) {
-  state.packRx = { id:message.id, pack:message.pack, defs:message.defs, total:message.total, received:0, sounds:new Map() };
+  const sum = Array.isArray(message.defs) ? message.defs.reduce((total, def) => total + (Number.isSafeInteger(def.size) ? def.size : 0), 0) : 0;
+  if (!message.id || !message.pack?.id || !Array.isArray(message.defs) || !message.defs.length || message.defs.some(def => !def.id || !Number.isSafeInteger(def.size) || def.size <= 0) || !Number.isSafeInteger(message.total) || message.total !== sum) {
+    sendMessage({ t:'pack-error', id:message.id, text:'Ses paketi bilgileri eksik veya bozuk.' });
+    return;
+  }
+  state.packRx = { id:message.id, pack:message.pack, defs:message.defs, total:message.total, received:0, sounds:new Map(), finishing:false };
   ui.syncProgress.classList.remove('hidden'); setSyncProgress(0, `“${message.pack.name}” paketi alınıyor…`);
 }
 
 async function receivePackChunk(message) {
   const transfer = state.packRx;
-  if (!transfer || transfer.id !== message.id) return;
+  if (!transfer || transfer.id !== message.id || transfer.finishing) return;
   let sound = transfer.sounds.get(message.soundId);
   if (!sound) {
     const def = transfer.defs.find(item => item.id === message.soundId);
-    if (!def) return;
+    if (!def) { sendMessage({ t:'pack-error', id:transfer.id, text:'Ses paketinde tanınmayan bir ses bulundu.' }); state.packRx = null; return; }
+    if (!Number.isInteger(message.chunks) || message.chunks < 1 || !Number.isInteger(message.index) || message.index < 0 || message.index >= message.chunks) {
+      sendMessage({ t:'pack-error', id:transfer.id, text:'Ses paketi parça bilgileri bozuk.' }); state.packRx = null; return;
+    }
     sound = { def, chunks:new Array(message.chunks), count:0 };
     transfer.sounds.set(message.soundId, sound);
+  } else if (!Number.isInteger(message.index) || message.index < 0 || message.index >= sound.chunks.length || message.chunks !== sound.chunks.length) {
+    sendMessage({ t:'pack-error', id:transfer.id, text:'Ses paketi parça sırası uyuşmuyor.' }); state.packRx = null; return;
   }
-  const bytes = message.data instanceof Uint8Array ? message.data : new Uint8Array(message.data);
+  let bytes;
+  if (message.data instanceof Blob) bytes = new Uint8Array(await message.data.arrayBuffer());
+  else if (ArrayBuffer.isView(message.data)) bytes = new Uint8Array(message.data.buffer.slice(message.data.byteOffset, message.data.byteOffset + message.data.byteLength));
+  else if (message.data instanceof ArrayBuffer) bytes = new Uint8Array(message.data);
+  else { sendMessage({ t:'pack-error', id:transfer.id, text:'Ses parçası okunamadı.' }); state.packRx = null; return; }
+  if (!bytes.byteLength || transfer.received + bytes.byteLength > transfer.total) {
+    sendMessage({ t:'pack-error', id:transfer.id, text:'Ses paketi boyutu beklenen değerle uyuşmuyor.' }); state.packRx = null; return;
+  }
   if (!sound.chunks[message.index]) { sound.chunks[message.index] = bytes; sound.count++; transfer.received += bytes.byteLength; }
   const pct = transfer.total ? transfer.received / transfer.total * 100 : 0;
   setSyncProgress(pct, `“${transfer.pack.name}” paketi alınıyor…`);
   if (transfer.sounds.size !== transfer.defs.length || [...transfer.sounds.values()].some(item => item.count !== item.chunks.length)) return;
+  transfer.finishing = true;
   try {
     const sounds = transfer.defs.map(def => {
       const item = transfer.sounds.get(def.id);
       const bytes = new Uint8Array(def.size);
       let offset = 0;
       for (const chunk of item.chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+      if (offset !== def.size) throw new Error(`“${def.name}” sesinin boyutu uyuşmuyor.`);
       return { id:def.id, name:def.name, mime:def.mime, bytes:bytes.buffer, size:bytes.byteLength };
     });
     const pack = { ...transfer.pack, sounds, updatedAt:Date.now() };
@@ -865,21 +941,36 @@ async function receivePackChunk(message) {
   } catch (error) {
     sendMessage({ t:'pack-error', id:transfer.id, text:audioErrorMessage(error) });
     libraryMessage(audioErrorMessage(error), true);
+  } finally {
+    if (state.packRx === transfer) state.packRx = null;
   }
-  state.packRx = null;
 }
 
 function choosePack(packId) { return state.packs.find(pack => pack.id === packId) || null; }
 
+function readRoundCount() {
+  const raw = ui.roundSelect.value.trim();
+  if (!/^\d+$/.test(raw)) return null;
+  const rounds = Number(raw);
+  return Number.isSafeInteger(rounds) && rounds >= 1 && rounds <= 9999 ? rounds : null;
+}
+
+function adjustRoundCount(delta) {
+  const current = readRoundCount() ?? 5;
+  ui.roundSelect.value = String(Math.max(1, Math.min(9999, current + delta)));
+}
+
 async function startMatch() {
+  primeAudioPlayback();
   const readyPlayers = activePlayers();
   if (state.role !== 'host' || readyPlayers.length < 2 || readyPlayers.some(player => !player.ready) || !state.micReady) return;
+  const rounds = readRoundCount();
+  if (rounds == null) { toast('Tur sayısını 1 ile 9999 arasında tam sayı olarak seç.', 'error'); ui.roundSelect.focus(); return; }
   const pack = choosePack(ui.packSelect.value);
   if (!pack?.sounds?.length) { toast('Bu pakette henüz ses yok. Başka paket seç veya ses ekle.', 'error'); return; }
   state.startingMatch = true; updateRoomUI();
   try {
     if (pack.kind === 'custom') await transferCustomPack(pack);
-    const rounds = Number(ui.roundSelect.value) || 5;
     state.game = { packId:pack.id, rounds };
     state.currentPack = pack; state.roundNo = 0; state.matchOver = false;
     state.totals = [0,0,0,0]; state.lastResult = null;
@@ -1052,7 +1143,7 @@ async function maybeFinishRound() {
   const participants = activePlayers();
   if (state.role !== 'host' || state.matchEnding || participants.length < 2 || participants.some(player => !state.pendingTakes[String(player.slot)])) return;
   state.matchEnding = true;
-  ui.recordHelp.textContent = 'Dört yankının perde, ritim ve zamanlaması ölçülüyor…';
+  ui.recordHelp.textContent = 'Ses ritmi ve başlangıç zamanlaması ölçülüyor…';
   try {
     const reference = await decodeSound(state.currentSound);
     const resultScores = {};
@@ -1063,7 +1154,7 @@ async function maybeFinishRound() {
       const score = await scoreTake(reference, attempt);
       const driftPenalty = Math.min(55, Math.abs(take.lateMs || 0) * .055);
       score.timing = Math.max(0, Math.round(score.timing - driftPenalty));
-      score.total = Math.round(score.pitch * .42 + score.rhythm * .34 + score.timing * .24);
+      score.total = Math.max(0, Math.round(score.total - driftPenalty * .20));
       resultScores[key] = score;
     }
     const outcome = WHEEL_OUTCOMES[Math.floor(Math.random() * WHEEL_OUTCOMES.length)];
@@ -1098,8 +1189,15 @@ async function maybeFinishRound() {
 async function decodeTake(take) {
   const context = getAudioContext();
   if (!context) throw new Error('Ses çözümleme kullanılamıyor.');
-  const data = take.data instanceof ArrayBuffer ? take.data.slice(0) : take.data.buffer.slice(take.data.byteOffset, take.data.byteOffset + take.data.byteLength);
-  return context.decodeAudioData(data);
+  const input = take?.data;
+  let bytes;
+  if (input instanceof Blob) bytes = await input.arrayBuffer();
+  else if (input instanceof ArrayBuffer) bytes = input.slice(0);
+  else if (ArrayBuffer.isView(input)) bytes = input.buffer.slice(input.byteOffset, input.byteOffset + input.byteLength);
+  else if (Array.isArray(input)) bytes = Uint8Array.from(input).buffer;
+  else if (Array.isArray(input?.data)) bytes = Uint8Array.from(input.data).buffer;
+  else throw new Error('Kayıt verisi alınamadı.');
+  return context.decodeAudioData(bytes);
 }
 
 function keyForLocal() { return String(state.playerIndex); }
@@ -1113,7 +1211,7 @@ function showRoundResult(packet) {
   renderScoreboard();
   const localKey = keyForLocal();
   const own = packet.scores[localKey];
-  if (own) ui.scoreBreakdown.innerHTML = `<span class="section-kicker">TAKLİT PUANLARI</span><div class="metric-row"><span>Perde benzerliği</span><b>${own.pitch}/100</b></div><div class="metric-row"><span>Ritim benzerliği</span><b>${own.rhythm}/100</b></div><div class="metric-row"><span>Zamanlama</span><b>${own.timing}/100</b></div><div class="metric-row"><span>Bu tur</span><b>${own.total}/100</b></div>`;
+  if (own) ui.scoreBreakdown.innerHTML = `<span class="section-kicker">SES RİTMİNE GÖRE PUAN</span><div class="metric-row"><span>Ses ritmi · %80</span><b>${own.rhythm}/100</b></div><div class="metric-row"><span>Zamanlama · %20</span><b>${own.timing}/100</b></div><div class="metric-row"><span>Bu tur</span><b>${own.total}/100</b></div>`;
   const values = Object.values(packet.scores).map(score => score.total);
   const topScore = Math.max(...values);
   const winners = Object.entries(packet.scores).filter(([,score]) => score.total === topScore).map(([key]) => key);
@@ -1126,7 +1224,7 @@ function showRoundResult(packet) {
     ui.resultTitle.textContent = top === 'tie' ? 'Tam denk geldiniz!' : `${labelForKey(top)} bu turu aldı!`;
   }
   const pointLabel = packet.outcome?.kind === 'bonus' ? ` · çark +${packet.outcome.points}` : '';
-  ui.resultScores.innerHTML = Object.entries(packet.scores).map(([key,score]) => `<div class="result-person ${top === key ? 'winner' : ''}"><span>${escapeHTML(labelForKey(key))}</span><strong>${score.total}</strong><small>PERDE ${score.pitch} · RİTİM ${score.rhythm} · ZAMAN ${score.timing}${key === top ? pointLabel : ''}</small></div>`).join('');
+  ui.resultScores.innerHTML = Object.entries(packet.scores).map(([key,score]) => `<div class="result-person ${top === key ? 'winner' : ''}"><span>${escapeHTML(labelForKey(key))}</span><strong>${score.total}</strong><small>RİTİM ${score.rhythm} · ZAMAN ${score.timing}${key === top ? pointLabel : ''}</small></div>`).join('');
   ui.wheelOutcome.textContent = packet.outcome?.label || 'Şans sana güldü';
   ui.nextRound.classList.toggle('hidden', state.role !== 'host' && !packet.final);
   ui.resultWait.classList.toggle('hidden', state.role === 'host' || packet.final);
@@ -1152,19 +1250,17 @@ function renderScoreboard() {
 }
 
 async function playBothTakes(takes, effect) {
-  const context = getAudioContext();
   const ordered = [...takes].sort((a,b) => Number(a.slot ?? a.key) - Number(b.slot ?? b.key));
-  if (!context || !ordered.length) { finishReveal(); return; }
+  if (!ordered.length) { finishReveal(); return; }
   const token = ++state.revealToken;
   const current = () => token === state.revealToken;
   try {
-    if (context.state === 'suspended') await context.resume();
     for (let index = 0; index < ordered.length; index++) {
       if (!current()) return;
       const take = ordered[index];
       const slot = Number(take.slot ?? take.key);
       const player = state.players[slot] || { name:take.name || `Oyuncu ${slot + 1}`, appearance:{ color:'mint' } };
-      const score = take.score || state.lastResult?.scores?.[String(slot)] || { total:0, pitch:0, rhythm:0, timing:0 };
+      const score = take.score || state.lastResult?.scores?.[String(slot)] || { total:0, rhythm:0, timing:0 };
       const color = LOOKS[player.appearance?.color] || LOOKS.mint;
       ui.revealPosition.textContent = `${index + 1} / ${ordered.length}`;
       ui.revealProgress.innerHTML = ordered.map((_, step) => `<i class="${step < index ? 'done' : ''} ${step === index ? 'active' : ''}"></i>`).join('');
@@ -1173,45 +1269,80 @@ async function playBothTakes(takes, effect) {
       ui.revealPlayerName.textContent = player.name || take.name || `Oyuncu ${slot + 1}`;
       ui.revealScore.textContent = String(score.total ?? 0);
       ui.revealSoundName.textContent = state.lastResult?.soundName || state.currentSound?.name || 'Bu turun sesi';
-      ui.revealPitch.textContent = `${score.pitch ?? 0}`;
       ui.revealRhythm.textContent = `${score.rhythm ?? 0}`;
       ui.revealTiming.textContent = `${score.timing ?? 0}`;
       ui.revealNextNote.textContent = index + 1 < ordered.length ? 'Taklidin ardından 2 saniye sonra sıradaki oyuncu' : 'Son yankı dinleniyor';
+      state.revealTake = take; state.revealEffect = effect;
+      ui.replayTake.disabled = true;
       state.stages.forEach(stage => {
         stage?.focusPlayer?.(slot);
         activePlayers().forEach(active => stage?.setMood(active.slot, active.slot === slot ? 'talk' : 'idle'));
       });
       ui.revealAudioLabel.textContent = `${player.name || 'Oyuncu'} taklidini dinle`;
+      let played = false;
       try {
-        const buffer = await decodeTake(take);
+        await playRecordedTake(take, effect);
         if (!current()) return;
-        const source = context.createBufferSource();
-        source.buffer = buffer;
-        let node = source;
-        if (effect === 'chipmunk') source.playbackRate.value = 1.22;
-        if (effect === 'slow') source.playbackRate.value = .78;
-        if (effect === 'robot' || effect === 'radio') {
-          const filter = context.createBiquadFilter();
-          filter.type = effect === 'radio' ? 'bandpass' : 'lowpass';
-          filter.frequency.value = effect === 'radio' ? 1050 : 2200;
-          filter.Q.value = effect === 'radio' ? .75 : .6;
-          source.connect(filter); node = filter;
-        }
-        node.connect(context.destination);
-        await new Promise(resolve => { source.onended = resolve; source.start(context.currentTime + .12); });
+        played = true;
+        ui.revealAudioLabel.textContent = `${player.name || 'Oyuncu'} taklidi çalındı`;
       } catch (error) {
-        toast(`${player.name || 'Oyuncu'} kaydı açılamadı; sıradaki yankıya geçiyorum.`, 'error');
+        ui.revealAudioLabel.textContent = 'Ses engellendi; “Tekrar dinle”ye dokun';
+        toast(`${player.name || 'Oyuncu'} kaydı otomatik çalmadı. Tekrar dinle düğmesine dokun.`, 'error');
       }
       if (!current()) return;
-      state.stages.forEach(stage => stage?.setMood(slot, 'happy'));
-      ui.revealAudioLabel.textContent = index + 1 < ordered.length ? 'Sıradaki yankı 2 saniye sonra…' : 'Son yankının puanı sahnede';
+      ui.replayTake.disabled = false;
+      if (played) state.stages.forEach(stage => stage?.setMood(slot, 'happy'));
+      ui.revealAudioLabel.textContent = played
+        ? (index + 1 < ordered.length ? 'Sıradaki yankı 2 saniye sonra…' : 'Son yankının puanı sahnede')
+        : 'Otomatik ses durdu · Tekrar dinle’ye dokun';
       await new Promise(resolve => setTimeout(resolve, 2000));
+      if (state.revealManualPromise) await state.revealManualPromise.catch(() => {});
     }
     if (current()) finishReveal();
   } catch (error) {
     toast(`Kayıtlar oynatılamadı: ${audioErrorMessage(error)}`, 'error');
     if (current()) finishReveal();
   }
+}
+
+async function playRecordedTake(take, effect = '') {
+  const context = getAudioContext();
+  if (!context) throw new Error('Ses oynatıcısı açılamadı.');
+  if (context.state === 'suspended') await context.resume();
+  if (context.state !== 'running') throw new Error('Tarayıcı sesi duraklattı. Tekrar dinle düğmesine dokun.');
+  const buffer = await decodeTake(take);
+  const source = context.createBufferSource();
+  source.buffer = buffer;
+  let node = source;
+  if (effect === 'chipmunk') source.playbackRate.value = 1.22;
+  if (effect === 'slow') source.playbackRate.value = .78;
+  if (effect === 'robot' || effect === 'radio') {
+    const filter = context.createBiquadFilter();
+    filter.type = effect === 'radio' ? 'bandpass' : 'lowpass';
+    filter.frequency.value = effect === 'radio' ? 1050 : 2200;
+    filter.Q.value = effect === 'radio' ? .75 : .6;
+    source.connect(filter); node = filter;
+  }
+  let peak = 0;
+  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+    const samples = buffer.getChannelData(channel);
+    for (let i = 0; i < samples.length; i += 4) peak = Math.max(peak, Math.abs(samples[i]));
+  }
+  const gain = context.createGain();
+  gain.gain.value = peak > .001 ? Math.min(5, .58 / peak) : 1;
+  node.connect(gain); gain.connect(context.destination);
+  await new Promise(resolve => { source.onended = resolve; source.start(context.currentTime + .12); });
+}
+
+async function replayCurrentTake() {
+  if (!state.revealTake) return;
+  ui.replayTake.disabled = true;
+  ui.revealAudioLabel.textContent = 'Kayıt tekrar çalınıyor…';
+  const replay = playRecordedTake(state.revealTake, state.revealEffect);
+  state.revealManualPromise = replay;
+  try { await replay; ui.revealAudioLabel.textContent = 'Kayıt çalındı'; }
+  catch (error) { ui.revealAudioLabel.textContent = 'Ses açılamadı. Tekrar dinle’ye yeniden dokun.'; toast(audioErrorMessage(error), 'error'); }
+  finally { if (state.revealManualPromise === replay) state.revealManualPromise = null; ui.replayTake.disabled = false; }
 }
 
 function finishReveal() {
@@ -1259,6 +1390,7 @@ async function copyCode() {
 }
 
 function onNextRound() {
+  primeAudioPlayback();
   if (state.matchOver) { rematch(); return; }
   if (state.role === 'host') startRound(false);
 }
@@ -1289,17 +1421,28 @@ function wireUI() {
   ui.roomCodeInput.addEventListener('keydown', event => { if (event.key === 'Enter') joinRoom(); });
   ui.copyRoomCode.addEventListener('click', copyCode); ui.copySmallCode.addEventListener('click', copyCode);
   ui.prepareMic.addEventListener('click', prepareMicrophone);
-  ui.startMatch.addEventListener('click', startMatch);
+  ui.startMatch.addEventListener('click', () => { primeAudioPlayback(); startMatch(); });
   ui.leaveRoom.addEventListener('click', () => leaveRoom(true));
-  ui.backToLobby.addEventListener('click', () => { state.revealToken++; state.stages.forEach(stage => stage?.clearFocus?.()); setScreen('lobby'); });
+  ui.backToLobby.addEventListener('click', () => { state.revealToken++; state.revealTake = null; state.stages.forEach(stage => stage?.clearFocus?.()); setScreen('lobby'); });
   ui.nextRound.addEventListener('click', onNextRound);
-  ui.playSample.addEventListener('click', () => playSample());
+  ui.playSample.addEventListener('click', () => { primeAudioPlayback(); playSample(); });
+  ui.replayTake.addEventListener('click', replayCurrentTake);
   ui.soundLibraryOpen.addEventListener('click', openLibrary); ui.soundLibraryOpenAlt.addEventListener('click', openLibrary);
   ui.closeLibrary.addEventListener('click', () => ui.libraryDialog.close());
   ui.createPack.addEventListener('click', createPackFromInput);
+  ui.roundDown.addEventListener('click', () => adjustRoundCount(-1));
+  ui.roundUp.addEventListener('click', () => adjustRoundCount(1));
+  ui.roundSelect.addEventListener('change', () => {
+    const rounds = readRoundCount();
+    if (rounds != null) ui.roundSelect.value = String(rounds);
+  });
   ui.newPackName.addEventListener('keydown', event => { if (event.key === 'Enter') createPackFromInput(); });
   ui.libraryList.addEventListener('click', handleLibraryAction);
   ui.soundUpload.addEventListener('change', event => addFiles(event.target.files));
+  ui.packSelect.addEventListener('change', () => {
+    const selected = choosePack(ui.packSelect.value);
+    state.activeLibraryPack = selected?.kind === 'custom' ? selected.id : '';
+  });
   ui.recordSound.addEventListener('click', recordLibrarySound);
   ui.libraryDialog.addEventListener('click', event => { if (event.target === ui.libraryDialog) ui.libraryDialog.close(); });
   ui.playerName.addEventListener('input', () => {

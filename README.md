@@ -11,8 +11,8 @@ Mikrofon ve WebRTC özellikleri için sayfayı `file://` ile değil, `localhost`
 1. Oyuncu 1 `index.html` sayfasını açıp adını yazar ve **Oda kur** düğmesine basar.
 2. Oda ekranında sahne adını ve karakter rengini/aksesuarını seçer. **Mikrofonu hazırla** düğmesine basıp tarayıcı izin isteğini kabul eder. Davet kodunu diğer oyunculara iletir.
 3. En fazla üç oyuncu aynı yayındaki sayfayı açar, kodu girip **Katıl** düğmesine basar ve kendi sahne adını, görünümünü ve mikrofonunu hazırlar.
-4. Kurucu ses paketini ve tur sayısını seçip oyunu başlatır. Herkes aynı örneği duyar; geri sayımdan sonra mikrofonlar aynı anda 4,2 saniye kayıt alır.
-5. Taklitler perde, ritim ve zamanlamaya göre puanlanır. Çark puan ekleyebilir veya kayıtları komik ses filtresiyle çalabilir.
+4. Kurucu ses paketini seçer; tur sayısını 1–9999 arasında doğrudan yazar veya yanındaki düğmelerle ayarlar. Herkes aynı örneği duyar; geri sayımdan sonra mikrofonlar aynı anda 4,2 saniye kayıt alır.
+5. Taklitler ağırlıklı olarak sesin ritmine (%80) ve başlangıç/süre zamanlamasına (%20) göre puanlanır. Sessizlik ve düz, ritimsiz sesler puan kaybeder. Çark puan ekleyebilir veya kayıtları komik ses filtresiyle çalabilir.
 
 Birden fazla pencere aynı bilgisayardaysa ses geri beslemesini azaltmak için kulaklık kullan. Pencereler aynı mikrofonu paylaşabilir; farklı cihazlarda yapılan kayıt daha iyi bir eşleşme testi verir.
 
@@ -24,7 +24,12 @@ Oda kodu, PeerJS Cloud ile eşin tarayıcısını bulur; örnek sesler, kayıtla
 
 - Hazır seslerin listesi `sounds/manifest.json` dosyasında. Yeni statik ses eklemek için dosyayı `sounds/` içine koyup manifeste bir öğe ekle.
 - Kişisel paketler, ses ekleme/kayıt, yeniden adlandırma ve silme bu cihazın IndexedDB alanında saklanır.
-- Kurucu kişisel paket seçerse oyun başlamadan önce paket küçük parçalara bölünüp oyuncuya gönderilir. Depolama alanı yetmezse arayüz bunu bildirir.
+- Ses eklemek için özel bir paket seç; hazır paket seçiliyse uygulama bunun yerine “Kendi Seslerim” paketini oluşturur. Birden fazla ses dosyası tek seferde eklenebilir.
+- Kurucu kişisel paket seçerse oyun başlamadan önce paket parçalara bölünüp oyunculara gönderilir; alıcı paketin tamamını kaydedince aktarımı onaylar. Depolama alanı yetmezse arayüz bunu bildirir.
+
+## İki test botu
+
+`testing/iki-bot.html` sayfasını oda kurulduktan sonra açıp beş karakterli davet kodunu gir. İki test oyuncusu odaya katılır, her turda ayrı ritim örnekleri yollar ve kayıt/puan sonucunu denetler. Kurucunun mikrofonu hazır olmalı. Bir özel ses paketi aktarılırsa botlar alınan parçaların boyutunu da kontrol eder.
 
 ## Blender sahnesi
 
